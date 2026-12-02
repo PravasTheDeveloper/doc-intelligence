@@ -1,0 +1,579 @@
+[
+  {
+    "filename": "invoice_digital_01.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2101",
+      "invoice_date": "2026-11-11",
+      "supplier_name": "Greenfield Logistics Co.",
+      "customer_name": "Care Guide Operations",
+      "subtotal": 435.0,
+      "tax": 43.5,
+      "total": 478.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 3.0,
+          "unit_price": 85.0,
+          "amount": 255.0
+        },
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 2.0,
+          "unit_price": 90.0,
+          "amount": 180.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_digital_02.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2102",
+      "invoice_date": "2026-11-12",
+      "supplier_name": "Apex Diagnostic Labs",
+      "customer_name": "Metro General Hospital",
+      "subtotal": 915.0,
+      "tax": 91.5,
+      "total": 1006.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 4.0,
+          "unit_price": 120.0,
+          "amount": 480.0
+        },
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 3.0,
+          "unit_price": 145.0,
+          "amount": 435.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_digital_03.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2103",
+      "invoice_date": "2026-11-13",
+      "supplier_name": "CareLine Pharma Distributors",
+      "customer_name": "Eastside Health Center",
+      "subtotal": 468.0,
+      "tax": 46.8,
+      "total": 514.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 5.0,
+          "unit_price": 90.0,
+          "amount": 450.0
+        },
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 1.0,
+          "unit_price": 18.0,
+          "amount": 18.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_digital_04.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2104",
+      "invoice_date": "2026-11-14",
+      "supplier_name": "Harbor Surgical Equipment",
+      "customer_name": "Care Guide Clinic",
+      "subtotal": 338.0,
+      "tax": 33.8,
+      "total": 371.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 2.0,
+          "unit_price": 145.0,
+          "amount": 290.0
+        },
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 2.0,
+          "unit_price": 24.0,
+          "amount": 48.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_digital_05.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2105",
+      "invoice_date": "2026-11-15",
+      "supplier_name": "Summit Sterile Packaging",
+      "customer_name": "Care Guide Operations",
+      "subtotal": 309.0,
+      "tax": 30.9,
+      "total": 339.9,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 3.0,
+          "unit_price": 18.0,
+          "amount": 54.0
+        },
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 3.0,
+          "unit_price": 85.0,
+          "amount": 255.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_digital_06.pdf",
+    "file_type": "PDF",
+    "category": "digital_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2106",
+      "invoice_date": "2026-11-16",
+      "supplier_name": "Horizon Clinic Services",
+      "customer_name": "Metro General Hospital",
+      "subtotal": 216.0,
+      "tax": 21.6,
+      "total": 237.6,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 4.0,
+          "unit_price": 24.0,
+          "amount": 96.0
+        },
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 1.0,
+          "unit_price": 120.0,
+          "amount": 120.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_scanned_01.pdf",
+    "file_type": "PDF",
+    "category": "scanned_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2107",
+      "invoice_date": "2026-11-17",
+      "supplier_name": "Beacon Health Technologies",
+      "customer_name": "Eastside Health Center",
+      "subtotal": 605.0,
+      "tax": 60.5,
+      "total": 665.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 5.0,
+          "unit_price": 85.0,
+          "amount": 425.0
+        },
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 2.0,
+          "unit_price": 90.0,
+          "amount": 180.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_scanned_02.pdf",
+    "file_type": "PDF",
+    "category": "scanned_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2108",
+      "invoice_date": "2026-11-18",
+      "supplier_name": "Northstar Medical Supplies Ltd.",
+      "customer_name": "Care Guide Clinic",
+      "subtotal": 675.0,
+      "tax": 67.5,
+      "total": 742.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 2.0,
+          "unit_price": 120.0,
+          "amount": 240.0
+        },
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 3.0,
+          "unit_price": 145.0,
+          "amount": 435.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_scanned_03.pdf",
+    "file_type": "PDF",
+    "category": "scanned_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2109",
+      "invoice_date": "2026-11-19",
+      "supplier_name": "Greenfield Logistics Co.",
+      "customer_name": "Care Guide Operations",
+      "subtotal": 288.0,
+      "tax": 28.8,
+      "total": 316.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 3.0,
+          "unit_price": 90.0,
+          "amount": 270.0
+        },
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 1.0,
+          "unit_price": 18.0,
+          "amount": 18.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_scanned_04.pdf",
+    "file_type": "PDF",
+    "category": "scanned_pdf",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2110",
+      "invoice_date": "2026-11-20",
+      "supplier_name": "Apex Diagnostic Labs",
+      "customer_name": "Metro General Hospital",
+      "subtotal": 628.0,
+      "tax": 62.8,
+      "total": 690.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 4.0,
+          "unit_price": 145.0,
+          "amount": 580.0
+        },
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 2.0,
+          "unit_price": 24.0,
+          "amount": 48.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_image_11.png",
+    "file_type": "PNG",
+    "category": "image",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2111",
+      "invoice_date": "2026-11-21",
+      "supplier_name": "CareLine Pharma Distributors",
+      "customer_name": "Eastside Health Center",
+      "subtotal": 345.0,
+      "tax": 34.5,
+      "total": 379.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 5.0,
+          "unit_price": 18.0,
+          "amount": 90.0
+        },
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 3.0,
+          "unit_price": 85.0,
+          "amount": 255.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_image_12.jpg",
+    "file_type": "JPG",
+    "category": "image",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2112",
+      "invoice_date": "2026-11-22",
+      "supplier_name": "Harbor Surgical Equipment",
+      "customer_name": "Care Guide Clinic",
+      "subtotal": 168.0,
+      "tax": 16.8,
+      "total": 184.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 2.0,
+          "unit_price": 24.0,
+          "amount": 48.0
+        },
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 1.0,
+          "unit_price": 120.0,
+          "amount": 120.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_excel_01.xlsx",
+    "file_type": "XLSX",
+    "category": "excel",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2113",
+      "invoice_date": "2026-11-23",
+      "supplier_name": "Summit Sterile Packaging",
+      "customer_name": "Care Guide Operations",
+      "subtotal": 435.0,
+      "tax": 43.5,
+      "total": 478.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 3.0,
+          "unit_price": 85.0,
+          "amount": 255.0
+        },
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 2.0,
+          "unit_price": 90.0,
+          "amount": 180.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_excel_02.xlsx",
+    "file_type": "XLSX",
+    "category": "excel",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2114",
+      "invoice_date": "2026-11-24",
+      "supplier_name": "Horizon Clinic Services",
+      "customer_name": "Metro General Hospital",
+      "subtotal": 915.0,
+      "tax": 91.5,
+      "total": 1006.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 4.0,
+          "unit_price": 120.0,
+          "amount": 480.0
+        },
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 3.0,
+          "unit_price": 145.0,
+          "amount": 435.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_excel_03.xlsx",
+    "file_type": "XLSX",
+    "category": "excel",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2115",
+      "invoice_date": "2026-11-25",
+      "supplier_name": "Beacon Health Technologies",
+      "customer_name": "Eastside Health Center",
+      "subtotal": 468.0,
+      "tax": 46.8,
+      "total": 514.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 5.0,
+          "unit_price": 90.0,
+          "amount": 450.0
+        },
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 1.0,
+          "unit_price": 18.0,
+          "amount": 18.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_csv_01.csv",
+    "file_type": "CSV",
+    "category": "csv",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2116",
+      "invoice_date": "2026-11-26",
+      "supplier_name": "Northstar Medical Supplies Ltd.",
+      "customer_name": "Care Guide Clinic",
+      "subtotal": 338.0,
+      "tax": 33.8,
+      "total": 371.8,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Diagnostic Reagent Kit",
+          "quantity": 2.0,
+          "unit_price": 145.0,
+          "amount": 290.0
+        },
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 2.0,
+          "unit_price": 24.0,
+          "amount": 48.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_csv_02.csv",
+    "file_type": "CSV",
+    "category": "csv",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2117",
+      "invoice_date": "2026-11-27",
+      "supplier_name": "Greenfield Logistics Co.",
+      "customer_name": "Care Guide Operations",
+      "subtotal": 309.0,
+      "tax": 30.9,
+      "total": 339.9,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Surgical Mask Pack",
+          "quantity": 3.0,
+          "unit_price": 18.0,
+          "amount": 54.0
+        },
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 3.0,
+          "unit_price": 85.0,
+          "amount": 255.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "invoice_csv_03.csv",
+    "file_type": "CSV",
+    "category": "csv",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2118",
+      "invoice_date": "2026-11-10",
+      "supplier_name": "Apex Diagnostic Labs",
+      "customer_name": "Metro General Hospital",
+      "subtotal": 216.0,
+      "tax": 21.6,
+      "total": 237.6,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Sterile Examination Gloves",
+          "quantity": 4.0,
+          "unit_price": 24.0,
+          "amount": 96.0
+        },
+        {
+          "description": "Pulse Oximeter Unit",
+          "quantity": 1.0,
+          "unit_price": 120.0,
+          "amount": 120.0
+        }
+      ]
+    }
+  },
+  {
+    "filename": "corrupted_invoice_19.pdf",
+    "file_type": "PDF",
+    "category": "corrupted_pdf",
+    "expected_status": "FAILED",
+    "ground_truth": null
+  },
+  {
+    "filename": "poor_quality_scan_20.png",
+    "file_type": "PNG",
+    "category": "poor_quality_image",
+    "expected_status": "DONE",
+    "ground_truth": {
+      "invoice_number": "INV-2119",
+      "invoice_date": "2026-11-11",
+      "supplier_name": "CareLine Pharma Distributors",
+      "customer_name": "Eastside Health Center",
+      "subtotal": 605.0,
+      "tax": 60.5,
+      "total": 665.5,
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Digital Infrared Thermometer",
+          "quantity": 5.0,
+          "unit_price": 85.0,
+          "amount": 425.0
+        },
+        {
+          "description": "Cold-Chain Courier Delivery",
+          "quantity": 2.0,
+          "unit_price": 90.0,
+          "amount": 180.0
+        }
+      ]
+    }
+  }
+]

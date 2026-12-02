@@ -1,0 +1,11 @@
+Supplier,Greenfield Logistics Co.
+Invoice No,INV-2117
+Invoice Date,2026-11-27
+Bill To,Care Guide Operations
+Currency,USD
+Description,Quantity,Unit Price,Amount
+Surgical Mask Pack,3.0,18.0,54.0
+Digital Infrared Thermometer,3.0,85.0,255.0
+Subtotal,309.0
+Tax,30.9
+Total,339.9

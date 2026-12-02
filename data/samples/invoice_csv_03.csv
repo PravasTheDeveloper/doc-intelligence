@@ -1,0 +1,11 @@
+Supplier,Apex Diagnostic Labs
+Invoice No,INV-2118
+Invoice Date,2026-11-10
+Bill To,Metro General Hospital
+Currency,USD
+Description,Quantity,Unit Price,Amount
+Sterile Examination Gloves,4.0,24.0,96.0
+Pulse Oximeter Unit,1.0,120.0,120.0
+Subtotal,216.0
+Tax,21.6
+Total,237.6
