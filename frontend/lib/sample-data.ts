@@ -14,7 +14,7 @@ export const DEMO_ACCOUNT_CREDENTIALS = {
 /** Measured on the 20-document labeled dataset (see docs/EVALUATION.md). */
 export const LANDING_SAMPLE_STATS: LandingSampleStat[] = [
   { label: "Documents processed successfully (eval set)", value: "95%" },
-  { label: "Avg. processing time per document", value: "0.2s" },
+  { label: "Avg. processing time per document", value: "0.4s" },
   { label: "Field accuracy on eval set (local rules)", value: "99.4%" },
   { label: "Supported formats", value: "7 types" },
 ];

@@ -124,6 +124,14 @@ function parseOptionalNumber(value: string, label: string): number | null {
   return parseNumberField(trimmed, label);
 }
 
+/** Same limits as the backend (app/fieldrules.py), so mistakes show before saving. */
+const MAX_ABS_AMOUNT = 1e12;
+const TEXT_MAX_LENGTH: Record<string, number> = {
+  invoice_number: 64,
+  supplier_name: 200,
+  customer_name: 200,
+};
+
 function parseNumberField(value: string, label: string): number {
   const trimmed = value.trim();
   if (trimmed === "") {
@@ -133,7 +141,54 @@ function parseNumberField(value: string, label: string): number {
   if (!Number.isFinite(num)) {
     throw new Error(`${label} must be a valid number.`);
   }
+  if (Math.abs(num) > MAX_ABS_AMOUNT) {
+    throw new Error(`${label} is too large.`);
+  }
   return num;
+}
+
+function requireText(value: string, label: string, maxLength: number): string {
+  const cleaned = value.replace(/\s+/g, " ").trim();
+  if (!cleaned) throw new Error(`${label} is required.`);
+  if (cleaned.length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters.`);
+  }
+  return cleaned;
+}
+
+function isRealIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return (
+    date.getUTCFullYear() === y &&
+    date.getUTCMonth() === m - 1 &&
+    date.getUTCDate() === d
+  );
+}
+
+/** Empty means "unknown" (null). Throws with a readable message for invalid values. */
+function cleanTextField(field: string, value: string): string | null {
+  const cleaned = value.replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  if (field === "invoice_date") {
+    if (!isRealIsoDate(cleaned)) {
+      throw new Error("Invoice date must be a real date in the format YYYY-MM-DD.");
+    }
+    return cleaned;
+  }
+  if (field === "currency") {
+    const code = cleaned.toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) {
+      throw new Error("Currency must be a 3-letter code such as USD, EUR or GBP.");
+    }
+    return code;
+  }
+  const max = TEXT_MAX_LENGTH[field] ?? 200;
+  if (cleaned.length > max) {
+    throw new Error(`${FIELD_LABELS[field] ?? field} must be at most ${max} characters.`);
+  }
+  return cleaned;
 }
 
 function formatAuditValue(value: unknown): string {
@@ -308,7 +363,11 @@ export function DocumentDetailClient() {
       if (!baselineForm) return;
       const parsedLineItems: LineItem[] = formState.line_items.map(
         (item, index) => ({
-          description: item.description.trim(),
+          description: requireText(
+            item.description,
+            `Line item ${index + 1} description`,
+            500
+          ),
           quantity: parseNumberField(
             item.quantity,
             `Line item ${index + 1} quantity`
@@ -328,7 +387,7 @@ export function DocumentDetailClient() {
       const payload: ExtractedFieldsUpdate = {};
       for (const field of TEXT_FIELDS) {
         if (formState[field] !== baselineForm[field]) {
-          payload[field] = formState[field].trim() || null;
+          payload[field] = cleanTextField(field, formState[field]);
         }
       }
       for (const field of NUMBER_FIELDS) {
@@ -434,6 +493,17 @@ export function DocumentDetailClient() {
               <NeedsReviewFlag needsReview={doc.needs_review} />
             ) : null}
           </div>
+          {doc.parent_id ? (
+            <p className="text-xs text-slate-600">
+              Invoice on pages {doc.page_range} of{" "}
+              <Link
+                href={`/documents/${doc.parent_id}`}
+                className="font-semibold text-indigo-600 hover:underline"
+              >
+                the original file
+              </Link>
+            </p>
+          ) : null}
           <p className="text-xs text-slate-500">
             Uploaded {formatTimestamp(doc.created_at)}
             {isPolling ? " · Refreshing status every 2 seconds..." : ""}
@@ -476,6 +546,66 @@ export function DocumentDetailClient() {
             refreshes automatically every 2 seconds.
           </span>
         </div>
+      ) : null}
+
+      {doc.children.length > 0 ? (
+        <section
+          aria-label="Invoices in this file"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6"
+        >
+          <h3 className="text-base font-semibold text-slate-900">
+            Invoices found in this file ({doc.children.length})
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">
+            This PDF holds several invoices. Each one was extracted and validated separately.
+          </p>
+          <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+                <tr>
+                  <th scope="col" className="px-4 py-2 font-semibold">Pages</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Invoice</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Supplier</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Total</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Status</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Review</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {doc.children.map((child) => (
+                  <tr key={child.id} className="hover:bg-indigo-50/40">
+                    <td className="px-4 py-2 tabular-nums text-slate-700 whitespace-nowrap">
+                      {child.page_range}
+                    </td>
+                    <td className="px-4 py-2">
+                      <Link
+                        href={`/documents/${child.id}`}
+                        className="font-semibold text-indigo-600 hover:underline"
+                      >
+                        {child.invoice_number ?? "Open"}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2 text-slate-700">{child.supplier_name ?? "—"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-slate-900 whitespace-nowrap">
+                      {child.total === null
+                        ? "—"
+                        : `${child.total.toLocaleString("en-US", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}${child.currency ? ` ${child.currency}` : ""}`}
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <StatusBadge status={child.status} />
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <NeedsReviewFlag needsReview={child.needs_review} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       ) : null}
 
       <section
@@ -547,7 +677,9 @@ export function DocumentDetailClient() {
 
         {!formState ? (
           <p className="mt-2.5 text-sm text-slate-600">
-            {doc.status === "FAILED"
+            {doc.children.length > 0
+              ? "This file was split into separate invoices; open one above to see its fields."
+              : doc.status === "FAILED"
               ? "No extracted fields are available because processing failed."
               : "Extracted fields will appear here once processing finishes."}
           </p>
@@ -564,6 +696,7 @@ export function DocumentDetailClient() {
                 </label>
                 <input
                   id="field-invoice-number"
+                  maxLength={64}
                   type="text"
                   value={formState.invoice_number}
                   onChange={(e) =>
@@ -583,6 +716,8 @@ export function DocumentDetailClient() {
                 </label>
                 <input
                   id="field-invoice-date"
+                  maxLength={10}
+                  placeholder="YYYY-MM-DD"
                   type="text"
                   value={formState.invoice_date}
                   onChange={(e) =>
@@ -602,6 +737,7 @@ export function DocumentDetailClient() {
                 </label>
                 <input
                   id="field-supplier-name"
+                  maxLength={200}
                   type="text"
                   value={formState.supplier_name}
                   onChange={(e) =>
@@ -621,6 +757,7 @@ export function DocumentDetailClient() {
                 </label>
                 <input
                   id="field-customer-name"
+                  maxLength={200}
                   type="text"
                   value={formState.customer_name}
                   onChange={(e) =>
@@ -696,6 +833,7 @@ export function DocumentDetailClient() {
                 </label>
                 <input
                   id="field-currency"
+                  maxLength={3}
                   type="text"
                   value={formState.currency}
                   onChange={(e) =>

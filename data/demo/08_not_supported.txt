@@ -1,0 +1,2 @@
+This is a plain text note, not an invoice.
+The app should reject it before upload.

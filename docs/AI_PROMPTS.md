@@ -4,7 +4,7 @@
 
 ### 1. Invoice & Receipt Extraction System Prompt
 
-Defined in `backend/app/extractor.py` (`EXTRACTION_SYSTEM_PROMPT`) and sent to `POST {OPENAI_BASE_URL}/chat/completions` (`temperature=0`, `response_format={"type": "json_object"}`) whenever `OPENAI_API_KEY` is configured:
+Defined in `backend/app/extractor.py` (`EXTRACTION_SYSTEM_PROMPT`) and sent to `POST {OPENAI_BASE_URL}/chat/completions` whenever `OPENAI_API_KEY` is configured. The default model is `gpt-5.4-nano` (`OPENAI_MODEL`), called with Structured Outputs (`response_format` = strict `json_schema`, see `INVOICE_JSON_SCHEMA`) and `reasoning_effort` from `OPENAI_REASONING_EFFORT` (default `none`). GPT-5 models reject custom `temperature`, so it is only sent (as `0`) to non-reasoning models such as `gpt-4o-mini`. The model output is sanitized (`sanitize_llm_output`) before it is stored; any API error or malformed reply falls back to local rules and is logged.
 
 ```text
 You are an AI invoice and receipt data extraction engine.
@@ -59,10 +59,18 @@ Defined in `backend/app/pipeline.py` and `backend/app/search.py`:
 
 ## AI-Assistance Disclosure
 
-This assessment project was built with AI coding assistance (Antigravity / Gemini) working iteratively from the Frontend and Backend specifications:
+This project was built with AI coding assistants working from the assessment brief, with a human directing, reviewing and testing the work:
 
-- **AI-assisted parts:**
-  - Scaffolding the Next.js frontend UI components, responsive layouts, and sample data layer.
-  - Implementing the FastAPI backend modules (`auth.py`, `parser.py`, `extractor.py`, `validator.py`, `search.py`, `pipeline.py`, `documents.py`, `db.py`), synthetic labeled dataset generator (`scripts/generate_samples.py`), automated `pytest` test suite, and documentation drafts.
-- **Human / environment verification:**
-  - All unit, integration, and end-to-end API/browser tests and dataset evaluation runs (`scripts/evaluate.py`, `pytest`, `npm run build`) were executed locally against real generated files, SQLite storage, and Tesseract OCR `v5.5.3`—with measured results recorded directly in `docs/EVALUATION.md`.
+- **Antigravity / Gemini:** initial scaffolding of the Next.js UI and the first version of the FastAPI backend modules, the synthetic sample generator (`scripts/generate_samples.py`), the first test suite and documentation drafts.
+- **Claude Code (Anthropic):** review of the whole system against the brief, then:
+  - connecting the frontend to the real API (it previously used sample data);
+  - per-user data isolation, PDF↔PDF / PDF↔Excel cross-verification;
+  - the GPT-5.4 nano integration (strict JSON schema, `reasoning_effort`, sanitizing, fallback);
+  - splitting large multi-invoice PDFs, pipeline failure handling, upload limits;
+  - a security and field-validation review with fixes (token secret, login limits, strict correction checks, extra validation rules, security headers);
+  - new tests (isolation, cross-verification, LLM handling, large PDFs, failures, TIFF, security, field validation), the rewritten evaluation script and updated documentation.
+- **What was verified, and how:**
+  - `pytest` (76 tests, see [TEST_RESULTS.md](TEST_RESULTS.md)) against real generated PDFs, images, spreadsheets, SQLite and Tesseract OCR; model calls are mocked in tests.
+  - `scripts/evaluate.py` on the 20 labeled samples in both local mode and with the real `gpt-5.4-nano` API, plus a 1,000-page stress PDF ([EVALUATION.md](EVALUATION.md)).
+  - Frontend `tsc` + `eslint`, and manual checks in a browser of login, upload, document detail, cross-verification and split-invoice views.
+- **Not covered by automated tests:** the frontend has no automated UI tests; real-world (non-generated) invoices were only tried by hand.

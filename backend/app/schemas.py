@@ -6,6 +6,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+MAX_EMAIL_LENGTH = 254
 
 DocumentStatus = Literal["QUEUED", "PROCESSING", "DONE", "FAILED"]
 ValidationSeverity = Literal["error", "warning"]
@@ -13,16 +15,23 @@ ValidationSeverity = Literal["error", "warning"]
 
 class SignupRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
-    email: str
+    email: str = Field(..., max_length=MAX_EMAIL_LENGTH)
     password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
-        cleaned = value.strip()
+        cleaned = " ".join(CONTROL_CHARS_RE.sub(" ", value).split())
         if not cleaned:
             raise ValueError("Name is required.")
         return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Password cannot be only spaces.")
+        return value
 
     @field_validator("email")
     @classmethod
@@ -34,8 +43,8 @@ class SignupRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str = Field(..., min_length=1)
+    email: str = Field(..., max_length=MAX_EMAIL_LENGTH)
+    password: str = Field(..., min_length=1, max_length=128)
 
     @field_validator("email")
     @classmethod
@@ -113,6 +122,8 @@ class DocumentListItem(BaseModel):
     needs_review: bool
     created_at: str
     invoice_number: str | None = None
+    parent_id: str | None = None
+    page_range: str | None = None
 
 
 class DocumentDetailResponse(DocumentListItem):
@@ -121,6 +132,8 @@ class DocumentDetailResponse(DocumentListItem):
     raw_text: str = ""
     processing_history: list[ProcessingHistorySchema] = Field(default_factory=list)
     corrections: list[CorrectionRecordSchema] = Field(default_factory=list)
+    # Invoices split out of this file (multi-invoice PDFs); empty for normal documents.
+    children: list[DocumentListItem] = Field(default_factory=list)
 
 
 class DocumentStatusResponse(BaseModel):

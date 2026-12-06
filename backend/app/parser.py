@@ -29,6 +29,8 @@ class ParsedDocument:
     unit_count: int  # pages for PDF/TIFF, sheets for Excel, 1 for image/CSV
     used_ocr: bool
     rows: list[list[str]] = field(default_factory=list)
+    # Text of each PDF page that was read (1:1 with pages), used to split multi-invoice PDFs.
+    pages: list[str] = field(default_factory=list)
 
 
 def validate_upload_metadata(filename: str | None, size_bytes: int) -> str:
@@ -120,7 +122,15 @@ def _ocr_pil_image(img: Image.Image) -> str:
     return text.strip()
 
 
-def _parse_pdf(path: Path) -> ParsedDocument:
+def parse_page_range(page_range: str | None) -> tuple[int, int] | None:
+    """'3-5' -> (3, 5), '7' -> (7, 7); 1-based and inclusive."""
+    if not page_range:
+        return None
+    start, _, end = page_range.partition("-")
+    return int(start), int(end or start)
+
+
+def _parse_pdf(path: Path, page_range: tuple[int, int] | None = None) -> ParsedDocument:
     try:
         reader = pypdf.PdfReader(str(path), strict=False)
         page_count = len(reader.pages)
@@ -134,9 +144,17 @@ def _parse_pdf(path: Path) -> ParsedDocument:
             raise DocumentParseError(f"PDF '{path.name}' contains 0 pages.")
 
         page_texts: list[str] = []
+        per_page: list[str] = []
         used_ocr = False
 
-        for page_index, page in enumerate(reader.pages):
+        first, last = page_range or (1, page_count)
+        if first < 1 or last > page_count or first > last:
+            raise DocumentParseError(
+                f"Page range {first}-{last} is outside '{path.name}' ({page_count} pages)."
+            )
+
+        for page_index in range(first - 1, last):
+            page = reader.pages[page_index]
             text = (page.extract_text() or "").strip()
 
             if len(text) < 25:
@@ -151,6 +169,7 @@ def _parse_pdf(path: Path) -> ParsedDocument:
                     used_ocr = True
                     text = "\n".join(ocr_chunks)
 
+            per_page.append(text)
             if text:
                 page_texts.append(f"--- Page {page_index + 1} ---\n{text}")
 
@@ -163,8 +182,9 @@ def _parse_pdf(path: Path) -> ParsedDocument:
         return ParsedDocument(
             raw_text=combined,
             file_type="PDF",
-            unit_count=page_count,
+            unit_count=last - first + 1,
             used_ocr=used_ocr,
+            pages=per_page,
         )
     except DocumentParseError:
         raise
@@ -339,13 +359,16 @@ def _parse_csv(path: Path) -> ParsedDocument:
     )
 
 
-def extract_document_text(path: Path, file_type: str) -> ParsedDocument:
+def extract_document_text(
+    path: Path, file_type: str, page_range: str | None = None
+) -> ParsedDocument:
+    """Extract text. page_range ('3-5') limits a PDF to those pages (used for split invoices)."""
     if not path.exists():
         raise DocumentParseError(f"File '{path.name}' not found on disk.")
 
     normalized = file_type.upper()
     if normalized == "PDF":
-        return _parse_pdf(path)
+        return _parse_pdf(path, parse_page_range(page_range))
     if normalized in ("JPG", "PNG", "TIFF"):
         return _parse_image(path, normalized)
     if normalized == "XLSX":

@@ -22,8 +22,9 @@ from fastapi import (
 
 from .auth import get_current_user
 from .crossverify import compare_extracted, find_counterparts, load_extracted
-from .config import get_settings
+from .config import MAX_UPLOAD_BYTES, get_settings
 from .db import db_session
+from .fieldrules import EDITABLE_FIELDS, FieldValueError, clean_field
 from .parser import IntakeValidationError, validate_upload_metadata
 from .pipeline import process_document_job
 from .schemas import (
@@ -45,19 +46,11 @@ from .validator import validate_extracted_document
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
-EDITABLE_FIELDS = {
-    "invoice_number",
-    "invoice_date",
-    "supplier_name",
-    "customer_name",
-    "subtotal",
-    "tax",
-    "total",
-    "currency",
-    "line_items",
-}
-NUMERIC_FIELDS = {"subtotal", "tax", "total"}
 VALID_STATUS_FILTERS = {"QUEUED", "PROCESSING", "DONE", "FAILED"}
+MAX_FILES_PER_UPLOAD = 50
+MAX_FILENAME_LENGTH = 255
+MAX_QUERY_LENGTH = 200
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _utc_now() -> str:
@@ -65,14 +58,28 @@ def _utc_now() -> str:
 
 
 def _safe_filename(name: str) -> str:
-    base = Path(name).name
-    return re.sub(r"[^A-Za-z0-9._\-]", "_", base)
+    """Name used on disk: no folders, only safe characters, bounded length."""
+    base = Path(name.replace("\\", "/")).name
+    cleaned = re.sub(r"[^A-Za-z0-9._\-]", "_", base)
+    return cleaned[-100:] or "document"
+
+
+def _display_filename(name: str | None) -> str:
+    """Name shown to the user: folder parts and control characters removed, length capped."""
+    base = Path((name or "").replace("\\", "/")).name
+    cleaned = " ".join(CONTROL_CHARS_RE.sub(" ", base).split())
+    if len(cleaned) > MAX_FILENAME_LENGTH:
+        stem, dot, ext = cleaned.rpartition(".")
+        cleaned = (stem[: MAX_FILENAME_LENGTH - len(ext) - 1] + dot + ext) if dot else cleaned[:MAX_FILENAME_LENGTH]
+    return cleaned or "document"
 
 
 def _row_to_list_item(row: sqlite3.Row) -> DocumentListItem:
     keys = row.keys()
     return DocumentListItem(
         invoice_number=row["invoice_number"] if "invoice_number" in keys else None,
+        parent_id=row["parent_id"] if "parent_id" in keys else None,
+        page_range=row["page_range"] if "page_range" in keys else None,
         id=row["id"],
         filename=row["filename"],
         file_type=row["file_type"],
@@ -186,7 +193,22 @@ def _load_document_detail(
             )
         )
 
+    child_rows = conn.execute(
+        """
+        SELECT d.*, e.invoice_number
+        FROM documents d
+        LEFT JOIN extracted_data e ON e.document_id = d.id
+        WHERE d.parent_id = ? AND d.user_id = ?
+        ORDER BY CAST(d.page_range AS INTEGER) ASC
+        """,
+        (document_id, user_id),
+    ).fetchall()
+
     return DocumentDetailResponse(
+        children=[_row_to_list_item(c) for c in child_rows],
+        parent_id=doc_row["parent_id"],
+        page_range=doc_row["page_range"],
+        invoice_number=ext_row["invoice_number"] if ext_row is not None else None,
         id=doc_row["id"],
         filename=doc_row["filename"],
         file_type=doc_row["file_type"],
@@ -225,13 +247,20 @@ async def upload_documents(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least one file must be uploaded.",
         )
+    if len(files) > MAX_FILES_PER_UPLOAD:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Upload at most {MAX_FILES_PER_UPLOAD} files per request.",
+        )
 
     settings = get_settings()
     settings.storage_dir.mkdir(parents=True, exist_ok=True)
 
     prepared: list[tuple[str, str, str, bytes]] = []
     for upload in files:
-        content = await upload.read()
+        # Read at most one byte past the limit, so an oversized file is rejected without
+        # holding the whole thing in memory.
+        content = await upload.read(MAX_UPLOAD_BYTES + 1)
         try:
             file_type = validate_upload_metadata(upload.filename, len(content))
         except IntakeValidationError as exc:
@@ -241,7 +270,7 @@ async def upload_documents(
             ) from exc
 
         doc_id = f"doc-{uuid.uuid4().hex[:12]}"
-        prepared.append((doc_id, upload.filename or "document", file_type, content))
+        prepared.append((doc_id, _display_filename(upload.filename), file_type, content))
 
     queued_items: list[UploadQueuedItem] = []
     now = _utc_now()
@@ -293,7 +322,7 @@ async def upload_documents(
 @router.get("", response_model=list[DocumentListItem])
 def list_documents_endpoint(
     status_filter: str | None = Query(default=None, alias="status"),
-    search: str = Query(default=""),
+    search: str = Query(default="", max_length=MAX_QUERY_LENGTH),
     needs_review: bool | None = Query(default=None),
     current_user: UserResponse = Depends(get_current_user),
 ) -> list[DocumentListItem]:
@@ -324,7 +353,7 @@ def list_documents_endpoint(
 
 @router.get("/search", response_model=list[DocumentListItem])
 def search_documents_endpoint(
-    q: str = Query(default=""),
+    q: str = Query(default="", max_length=MAX_QUERY_LENGTH),
     semantic: bool = Query(default=False),
     current_user: UserResponse = Depends(get_current_user),
 ) -> list[DocumentListItem]:
@@ -367,7 +396,7 @@ def patch_document(
         if isinstance(payload.get("extracted_fields"), dict)
         else payload
     )
-    if not updates:
+    if not isinstance(updates, dict) or not updates:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least one field must be provided to update.",
@@ -406,26 +435,19 @@ def patch_document(
             "line_items": json.loads(ext_row["line_items_json"] or "[]"),
         }
 
-        now = _utc_now()
+        # Check every value before writing anything, so a bad field rejects the whole request.
+        cleaned: dict[str, Any] = {}
         for field, raw_new in updates.items():
-            if field in NUMERIC_FIELDS and raw_new is not None:
-                try:
-                    new_val: Any = float(raw_new)
-                except (TypeError, ValueError) as exc:
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail=f"Field '{field}' must be numeric.",
-                    ) from exc
-            elif field == "line_items":
-                if not isinstance(raw_new, list):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail="Field 'line_items' must be a list.",
-                    )
-                new_val = [LineItemSchema(**item).model_dump() for item in raw_new]
-            else:
-                new_val = raw_new.strip() if isinstance(raw_new, str) else raw_new
+            try:
+                cleaned[field] = clean_field(field, raw_new)
+            except FieldValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=str(exc),
+                ) from exc
 
+        now = _utc_now()
+        for field, new_val in cleaned.items():
             old_val = current_data.get(field)
             if old_val != new_val:
                 conn.execute(

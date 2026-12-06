@@ -7,6 +7,7 @@ The backend uses SQLite (`PRAGMA foreign_keys = ON;`, `WAL` journal mode) with t
 ```mermaid
 erDiagram
     users ||--o{ documents : uploads
+    documents ||--o{ documents : "split into"
     users ||--o{ corrections : records
     documents ||--o| extracted_data : has
     documents ||--o{ validation_errors : flags
@@ -35,6 +36,8 @@ erDiagram
         INTEGER needs_review
         TEXT raw_text
         TEXT extraction_mode
+        TEXT parent_id FK
+        TEXT page_range
         TEXT created_at
         TEXT updated_at
     }
@@ -115,7 +118,9 @@ Tracks every uploaded file, its processing lifecycle (`QUEUED`, `PROCESSING`, `D
 | `currency` | `TEXT` | `NULL` | Denormalized currency code (`USD`, `EUR`, etc.). |
 | `needs_review` | `INTEGER` | `NOT NULL DEFAULT 0` | Boolean (`0` or `1`) set when validation finds errors/warnings or processing fails. |
 | `raw_text` | `TEXT` | `NOT NULL DEFAULT ''` | Normalized extracted text across pages/sheets/rows. |
-| `extraction_mode` | `TEXT` | `NULL` | `llm` or `local_fallback`. |
+| `extraction_mode` | `TEXT` | `NULL` | `llm`, `local_fallback`, or `split` (a file that was split into invoices). |
+| `parent_id` | `TEXT` | `NULL` | For an invoice cut out of a multi-invoice PDF: the original upload's `documents.id`. Indexed (`idx_documents_parent`). |
+| `page_range` | `TEXT` | `NULL` | Pages of the original PDF this invoice covers (`"3"` or `"4-6"`). |
 | `created_at` | `TEXT` | `NOT NULL` | ISO-8601 UTC upload timestamp. |
 | `updated_at` | `TEXT` | `NOT NULL` | ISO-8601 UTC last update timestamp. |
 

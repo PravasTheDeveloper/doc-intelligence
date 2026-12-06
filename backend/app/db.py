@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS documents (
     needs_review INTEGER NOT NULL DEFAULT 0,
     raw_text TEXT NOT NULL DEFAULT '',
     extraction_mode TEXT,
+    parent_id TEXT,
+    page_range TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -119,9 +121,35 @@ def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+# Columns added after the first release; existing databases get them via ALTER TABLE.
+MIGRATION_COLUMNS = {
+    "documents": {
+        # Set on invoices split out of a multi-invoice PDF: the source document's id
+        # and the 1-based page range ("3-5") this invoice occupies in that file.
+        "parent_id": "TEXT",
+        "page_range": "TEXT",
+    },
+}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, columns in MIGRATION_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, sql_type in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_documents_parent ON documents(parent_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id, created_at)"
+    )
+
+
 def init_db(db_path: Path | None = None) -> None:
     settings = get_settings()
     settings.storage_dir.mkdir(parents=True, exist_ok=True)
     with db_session(db_path) as conn:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(SCHEMA_SQL)
+        _migrate(conn)

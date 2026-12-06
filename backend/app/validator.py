@@ -6,8 +6,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .crossverify import cross_verification_issues
+from .fieldrules import CURRENCY_CODE_RE, is_finite_number
 
 REQUIRED_FIELDS = ("invoice_number", "invoice_date", "supplier_name", "total")
+OLDEST_PLAUSIBLE_YEAR = 2000
 CURRENCY_MENTION_RE = re.compile(r"\b(USD|EUR|GBP|BDT|CAD|AUD|JPY|INR)\b")
 
 
@@ -35,7 +37,61 @@ def validate_extracted_document(
     subtotal = extracted.get("subtotal")
     tax = extracted.get("tax")
     total = extracted.get("total")
-    line_items = extracted.get("line_items") or []
+
+    # Amounts must be real numbers; anything else is reported and left out of the arithmetic.
+    for field_name, value in (("subtotal", subtotal), ("tax", tax), ("total", total)):
+        if value is not None and not is_finite_number(value):
+            errors.append(
+                {
+                    "field": field_name,
+                    "message": f"{field_name.capitalize()} '{value}' is not a valid number.",
+                    "severity": "error",
+                }
+            )
+    subtotal = subtotal if is_finite_number(subtotal) else None
+    tax = tax if is_finite_number(tax) else None
+    total = total if is_finite_number(total) else None
+
+    negative = [
+        name for name, value in (("subtotal", subtotal), ("tax", tax), ("total", total))
+        if value is not None and value < 0
+    ]
+    if negative:
+        errors.append(
+            {
+                "field": negative[0],
+                "message": (
+                    f"Negative amount in {', '.join(negative)}. Check whether this is a credit "
+                    "note or a misread minus sign."
+                ),
+                "severity": "warning",
+            }
+        )
+
+    line_items = [
+        item
+        for item in (extracted.get("line_items") or [])
+        if isinstance(item, dict) and is_finite_number(item.get("amount"))
+    ]
+    for index, item in enumerate(line_items, start=1):
+        qty, unit, amount = item.get("quantity"), item.get("unit_price"), item["amount"]
+        if not (is_finite_number(qty) and is_finite_number(unit)):
+            continue
+        expected = float(qty) * float(unit)
+        # Allow for unit prices rounded to cents (e.g. 3 x 33.33 = 99.99 printed as 100.00).
+        tolerance = 0.01 + 0.005 * abs(float(qty))
+        if abs(expected - float(amount)) > tolerance:
+            errors.append(
+                {
+                    "field": "line_items",
+                    "message": (
+                        f"Line item {index} ('{item.get('description', '')}'): quantity "
+                        f"{float(qty):g} x unit price {float(unit):.2f} = {expected:.2f}, "
+                        f"but the amount is {float(amount):.2f}."
+                    ),
+                    "severity": "warning",
+                }
+            )
 
     if subtotal is not None and tax is not None and total is not None:
         expected_total = float(subtotal) + float(tax)
@@ -115,6 +171,17 @@ def validate_extracted_document(
                         "severity": "error",
                     }
                 )
+            elif parsed_date.year < OLDEST_PLAUSIBLE_YEAR:
+                errors.append(
+                    {
+                        "field": "invoice_date",
+                        "message": (
+                            f"Invoice date ({inv_date}) is before {OLDEST_PLAUSIBLE_YEAR}; "
+                            "check for a misread year."
+                        ),
+                        "severity": "warning",
+                    }
+                )
         except ValueError:
             errors.append(
                 {
@@ -134,9 +201,28 @@ def validate_extracted_document(
                 "severity": "error",
             }
         )
+    elif not CURRENCY_CODE_RE.match(currency):
+        errors.append(
+            {
+                "field": "currency",
+                "message": f"Currency '{currency}' is not a 3-letter code such as USD, EUR or GBP.",
+                "severity": "error",
+            }
+        )
     else:
         found_currencies = set(CURRENCY_MENTION_RE.findall(raw_text.upper()))
-        if len(found_currencies) > 1:
+        if len(found_currencies) == 1 and currency not in found_currencies:
+            (printed,) = found_currencies
+            errors.append(
+                {
+                    "field": "currency",
+                    "message": (
+                        f"Currency is {currency}, but the document only mentions {printed}."
+                    ),
+                    "severity": "warning",
+                }
+            )
+        elif len(found_currencies) > 1:
             joined = ", ".join(sorted(found_currencies))
             errors.append(
                 {

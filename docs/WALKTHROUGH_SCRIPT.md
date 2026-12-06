@@ -1,33 +1,40 @@
-# Video Walkthrough Script (3–5 Minutes)
+# Video Walkthrough Script (about 5 minutes)
 
-**Target length:** ~4 minutes  
-**Flow covered:** Upload → Processing → Extracted JSON → Validation Error → Manual Correction → Search
+**Flow:** Upload → Processing → Extracted JSON → Validation error → Manual correction → Cross-verification → Large PDF split → Search → Tests & evaluation
+
+All files used are in [`data/demo/`](../data/demo/README.md). Start both servers (see README) and begin with an empty demo account.
 
 ---
 
-## 0:00 – 0:35 | Introduction & Login
-- **Screen:** Open the landing page (`http://localhost:3000`), scroll briefly through the hero preview and features, then click **Log in**.
-- **Narration:** "Hi, this is Doc Intelligence, an AI-powered invoice and receipt extraction system built with Next.js and FastAPI. Let's sign in with the demo account to walk through uploading, OCR extraction, validation, manual corrections, and search."
-- **Action:** Click **Try the demo account** (`demo@docintelligence.com`) → **Log in** → lands on `/dashboard`.
+## 0:00 – 0:30 | Introduction & Login
+- **Screen:** `http://localhost:3000` → **Log in** → **Try the demo account**.
+- **Say:** "This is Doc Intelligence: it reads invoices from PDFs, scans, photos, Excel and CSV files, extracts the fields with GPT-5.4 nano, checks them, and flags anything that needs a person to review."
 
-## 0:35 – 1:25 | Multi-Format Upload & Background Processing
-- **Screen:** Click **Upload** to open `/upload` (or use `POST /api/documents/upload` in OpenAPI `/docs` when demonstrating the backend).
-- **Narration:** "Doc Intelligence accepts PDFs, scanned images, Excel workbooks, and CSVs up to 20 MB, and immediately rejects unsupported formats. When we upload multiple files, the API returns `QUEUED` right away while OCR and extraction run in the background."
-- **Action:** Upload a digital PDF (`invoice_digital_01.pdf`) and a scanned/image invoice (`poor_quality_scan_20.png`)—plus optionally show an `.exe` or `.txt` file rejected before upload. Watch status poll and move `QUEUED` → `PROCESSING` → `DONE`.
+## 0:30 – 1:15 | Upload & Background Processing
+- **Screen:** **Upload** → select every file in `data/demo/`.
+- **Say:** "Unsupported files like this `.txt` are rejected before upload. The rest upload with a progress bar, are queued, and processed in the background — status moves from Queued to Processing to Done."
+- **Point out:** `07_corrupted_file.pdf` ends as **FAILED** with a clear reason, without blocking the others.
 
-## 1:25 – 2:15 | Extracted JSON & Validation Errors
-- **Screen:** Open the detail view (`/documents/[id]`) for the processed invoice and for `poor_quality_scan_20.png` (or `invoice_excel_02.xlsx` / a document with a validation mismatch).
-- **Narration:** "In the document detail view, we see the normalized raw extracted text, processing history timeline, and structured JSON fields—invoice number, dates, supplier, customer, tax, totals, and line items—along with confidence scores. Notice how the validation engine automatically flags missing fields, arithmetic mismatches where `subtotal + tax != total` or line items don't sum to subtotal, duplicate invoices, future dates, and currency issues, setting `needs_review = true`."
+## 1:15 – 2:00 | Extracted Fields & Validation
+- **Screen:** Open `01_invoice_INV-2101.pdf` (fields, confidence, `llm` label, raw text, history). Then open `09_invoice_math_error_INV-3301.pdf`.
+- **Say:** "Each field has a confidence score; anything not on the document stays empty instead of being invented. This invoice's maths is wrong — 300 plus 30 printed as 350 — so it's flagged for review."
 
-## 2:15 – 3:05 | Manual Correction & Audit Trail
-- **Screen:** On the detail page, edit the `Total` (or `Subtotal`) field.
-- **Narration:** "The Save button stays disabled until a value actually changes. Let's fix the total and click Save. The backend logs an entry in the `corrections` table with the old value, new value, timestamp, and user ID, re-runs validation immediately, and updates the document status."
-- **Action:** Edit `Total` → click **Save** → show `"Changes saved successfully."` and the cleared/updated validation state.
+## 2:00 – 2:40 | Manual Correction & Audit Trail
+- **Action:** On file 09 set *Total* to `330` → **Save**.
+- **Say:** "The correction is logged with old value, new value, user and time, and validation re-runs: the error clears."
 
-## 3:05 – 3:50 | Keyword & Semantic Search + Reprocess
-- **Screen:** Navigate to **Documents** (`/documents`) and filter/search. Also show a `FAILED` corrupted PDF (`corrupted_invoice_19.pdf`) with its **Reprocess** button.
-- **Narration:** "On the Documents page, we can filter by status or `Needs review only`, or run keyword and semantic searches across filenames, suppliers, invoice numbers, and extracted text. And if a file fails—like a corrupted PDF—it fails cleanly with a clear error message without blocking other uploads, and exposes a Reprocess action."
+## 2:40 – 3:20 | Cross-Verification (PDF ↔ Excel)
+- **Screen:** Open `03_..._WRONG_AMOUNTS.xlsx`.
+- **Say:** "This Excel export carries the same invoice number as the PDF, so they're compared automatically, field by field and line by line. Every difference is shown in red and the document is flagged." Then show `02_..._MATCHING.xlsx` → **MATCH**.
 
-## 3:50 – 4:15 | Wrap-Up & Measured Evaluation
-- **Screen:** Briefly show `docs/EVALUATION.md` and `pytest -v` output.
-- **Narration:** "Everything is backed by automated tests covering parsing, OCR, all five validation rules, auth 401 checks, and every API endpoint, plus a 20-document labeled evaluation suite. Thanks for watching."
+## 3:20 – 3:50 | Large Multi-Invoice PDFs
+- **Screen:** Open `10_batch_3_invoices_6_pages.pdf` → *Invoices found in this file (3)* → click INV-C3.
+- **Say:** "Batch PDFs are split wherever the invoice number changes; each invoice is extracted and checked on its own. In the evaluation, a 1,000-page PDF with 500 invoices split correctly in about 3 seconds."
+
+## 3:50 – 4:20 | Search & Reprocess
+- **Screen:** **Documents** → search `thermometer`; tick **Semantic search** → `medical gloves`. Open `07_corrupted_file.pdf` → **Reprocess**.
+- **Say:** "Keyword search covers the full text; semantic search finds invoices by meaning. Each account sees only its own documents."
+
+## 4:20 – 5:00 | Tests & Evaluation
+- **Screen:** `docs/TEST_RESULTS.md` (76 passing tests) and `docs/EVALUATION.md`.
+- **Say:** "On 20 labeled documents, field accuracy is 99.4% with local rules and 100% with GPT-5.4 nano; the only failure is the deliberately corrupted file. Thanks for watching."

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import re
 from datetime import datetime
 from typing import Any
@@ -54,21 +56,30 @@ SYMBOL_TO_CURRENCY = {
 
 
 def _clean_number(raw: str | float | int | None) -> float | None:
-    if raw is None:
+    if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, (int, float)):
-        return round(float(raw), 4)
-    text = str(raw).strip()
-    if not text:
+        number = float(raw)
+    else:
+        text = str(raw).strip()
+        if not text:
+            return None
+        # Decimal comma ("1.234,56" or "12,50"): the comma is the decimal point.
+        if re.search(r",\d{1,2}\D*$", text) and (
+            "." not in text or text.rfind(",") > text.rfind(".")
+        ):
+            text = text.replace(".", "").replace(",", ".")
+        # Strip currency codes/symbols and thousands separators.
+        cleaned = re.sub(r"[^\d.\-]", "", text.replace(",", ""))
+        if not cleaned or cleaned in ("-", ".", "-."):
+            return None
+        try:
+            number = float(cleaned)
+        except ValueError:
+            return None
+    if not math.isfinite(number) or abs(number) > 1e12:
         return None
-    # Strip currency codes/symbols and commas.
-    cleaned = re.sub(r"[^\d.\-]", "", text.replace(",", ""))
-    if not cleaned or cleaned in ("-", ".", "-."):
-        return None
-    try:
-        return round(float(cleaned), 4)
-    except ValueError:
-        return None
+    return round(number, 4)
 
 
 def _normalize_date(raw: str | None) -> str | None:
@@ -320,42 +331,223 @@ def extract_with_local_rules(
     }
 
 
+FIELD_KEYS = (
+    "invoice_number",
+    "invoice_date",
+    "supplier_name",
+    "customer_name",
+    "subtotal",
+    "tax",
+    "total",
+    "currency",
+)
+CONFIDENCE_KEYS = (*FIELD_KEYS, "line_items")
+
+_NULLABLE_STRING = {"type": ["string", "null"]}
+_NULLABLE_NUMBER = {"type": ["number", "null"]}
+
+# Structured Outputs schema: the API guarantees the reply matches this shape.
+# Strict mode requires every property to be listed in "required"; missing values are null.
+INVOICE_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [*FIELD_KEYS, "line_items", "confidence"],
+    "properties": {
+        "invoice_number": _NULLABLE_STRING,
+        "invoice_date": {**_NULLABLE_STRING, "description": "YYYY-MM-DD"},
+        "supplier_name": _NULLABLE_STRING,
+        "customer_name": _NULLABLE_STRING,
+        "subtotal": _NULLABLE_NUMBER,
+        "tax": _NULLABLE_NUMBER,
+        "total": _NULLABLE_NUMBER,
+        "currency": {**_NULLABLE_STRING, "description": "ISO 4217 code, e.g. USD"},
+        "line_items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["description", "quantity", "unit_price", "amount"],
+                "properties": {
+                    "description": {"type": "string"},
+                    "quantity": {"type": "number"},
+                    "unit_price": {"type": "number"},
+                    "amount": {"type": "number"},
+                },
+            },
+        },
+        "confidence": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(CONFIDENCE_KEYS),
+            "properties": {key: {"type": "number"} for key in CONFIDENCE_KEYS},
+        },
+    },
+}
+
+logger = logging.getLogger(__name__)
+
+
+def _is_reasoning_model(model: str) -> bool:
+    """GPT-5 family and o-series models take reasoning_effort and reject custom temperature."""
+    name = model.lower().split("/")[-1]
+    return name.startswith("gpt-5") or bool(re.match(r"^o\d", name))
+
+
+LLM_TEXT_LIMIT = 12000
+LLM_TAIL_CHARS = 4000
+
+
+def fit_text_for_llm(raw_text: str) -> str:
+    """Keep long documents within budget without losing the totals.
+
+    Headers (number, date, parties) sit at the start of an invoice and totals at the end, so a
+    long document keeps its beginning and its end and drops the middle.
+    """
+    if len(raw_text) <= LLM_TEXT_LIMIT:
+        return raw_text
+    head = raw_text[: LLM_TEXT_LIMIT - LLM_TAIL_CHARS]
+    tail = raw_text[-LLM_TAIL_CHARS:]
+    return f"{head}\n\n[... middle of document omitted ...]\n\n{tail}"
+
+
+def build_llm_request(raw_text: str, model: str, reasoning_effort: str) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT},
+            {"role": "user", "content": fit_text_for_llm(raw_text)},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "invoice_extraction",
+                "strict": True,
+                "schema": INVOICE_JSON_SCHEMA,
+            },
+        },
+    }
+    if _is_reasoning_model(model):
+        # Sampling params (temperature/top_p) are rejected by GPT-5.x unless effort is
+        # "none", so they are left at their defaults. max_completion_tokens is not sent:
+        # with it, GPT-5.4 has been reported to ignore reasoning_effort="none".
+        if reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort
+    else:
+        body["temperature"] = 0
+    return body
+
+
+def _clean_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def sanitize_llm_output(parsed: Any, used_ocr: bool = False) -> dict[str, Any]:
+    """Coerce model output into the stored schema; drop anything malformed instead of crashing."""
+    if not isinstance(parsed, dict):
+        raise ValueError("LLM response is not a JSON object.")
+
+    result: dict[str, Any] = {
+        "invoice_number": _clean_text(parsed.get("invoice_number")),
+        "invoice_date": _normalize_date(_clean_text(parsed.get("invoice_date"))),
+        "supplier_name": _clean_text(parsed.get("supplier_name")),
+        "customer_name": _clean_text(parsed.get("customer_name")),
+        "subtotal": _clean_number(parsed.get("subtotal")),
+        "tax": _clean_number(parsed.get("tax")),
+        "total": _clean_number(parsed.get("total")),
+    }
+    currency = _clean_text(parsed.get("currency"))
+    if currency:
+        match = re.search(r"\b([A-Za-z]{3})\b", currency)
+        currency = match.group(1).upper() if match else None
+    result["currency"] = currency
+
+    line_items: list[dict[str, Any]] = []
+    raw_items = parsed.get("line_items")
+    for item in raw_items if isinstance(raw_items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        desc = _clean_text(item.get("description"))
+        qty = _clean_number(item.get("quantity"))
+        unit = _clean_number(item.get("unit_price"))
+        amount = _clean_number(item.get("amount"))
+        if desc is None or amount is None:
+            continue
+        line_items.append(
+            {
+                "description": desc,
+                "quantity": qty if qty is not None else 1.0,
+                "unit_price": unit if unit is not None else amount,
+                "amount": amount,
+            }
+        )
+    result["line_items"] = line_items
+
+    raw_conf = parsed.get("confidence")
+    raw_conf = raw_conf if isinstance(raw_conf, dict) else {}
+    ocr_penalty = 0.05 if used_ocr else 0.0
+    confidence: dict[str, float] = {}
+    for key in CONFIDENCE_KEYS:
+        value = result.get(key)
+        if value is None or value == []:
+            confidence[key] = 0.0  # never claim confidence in a value that is absent
+            continue
+        try:
+            score = float(raw_conf.get(key, 0.5))
+        except (TypeError, ValueError):
+            score = 0.5
+        confidence[key] = round(max(0.0, min(1.0, score - ocr_penalty)), 2)
+    result["confidence"] = confidence
+    result["extraction_mode"] = "llm"
+    return result
+
+
+def extract_with_llm(raw_text: str, used_ocr: bool = False) -> dict[str, Any]:
+    settings = get_settings()
+    response = httpx.post(
+        f"{settings.openai_base_url}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {settings.openai_api_key}",
+            "Content-Type": "application/json",
+        },
+        json=build_llm_request(
+            raw_text, settings.openai_model, settings.openai_reasoning_effort
+        ),
+        timeout=settings.openai_timeout_seconds,
+    )
+    if response.status_code >= 400:
+        # Surface the API's own error (e.g. unknown model, unsupported parameter) in logs.
+        try:
+            detail = response.json().get("error", {}).get("message", response.text)
+        except ValueError:
+            detail = response.text
+        raise RuntimeError(f"LLM API returned {response.status_code}: {detail[:300]}")
+
+    message = response.json()["choices"][0]["message"]
+    if message.get("refusal"):
+        raise RuntimeError(f"LLM refused the request: {message['refusal'][:200]}")
+    return sanitize_llm_output(json.loads(message["content"]), used_ocr=used_ocr)
+
+
 def extract_invoice_fields(
     raw_text: str, used_ocr: bool = False
 ) -> dict[str, Any]:
-    """Use OpenAI-compatible LLM when OPENAI_API_KEY is configured, else local fallback."""
+    """Use the configured OpenAI-compatible model when OPENAI_API_KEY is set, else local rules.
+
+    Any LLM failure (network, API error, malformed output) falls back to local rules so a
+    document never fails just because the model is unavailable.
+    """
     settings = get_settings()
     if settings.openai_api_key:
         try:
-            response = httpx.post(
-                f"{settings.openai_base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {settings.openai_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": settings.openai_model,
-                    "temperature": 0,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": EXTRACTION_SYSTEM_PROMPT},
-                        {"role": "user", "content": raw_text[:12000]},
-                    ],
-                },
-                timeout=30.0,
+            return extract_with_llm(raw_text, used_ocr=used_ocr)
+        except Exception as exc:  # noqa: BLE001 - any LLM problem must fall back
+            logger.warning(
+                "LLM extraction with model '%s' failed, using local rules: %s",
+                settings.openai_model,
+                exc,
             )
-            response.raise_for_status()
-            payload = response.json()
-            content = payload["choices"][0]["message"]["content"]
-            parsed = json.loads(content)
-            parsed["invoice_date"] = _normalize_date(parsed.get("invoice_date"))
-            for num_key in ("subtotal", "tax", "total"):
-                parsed[num_key] = _clean_number(parsed.get(num_key))
-            parsed.setdefault("line_items", [])
-            parsed.setdefault("confidence", {})
-            parsed["extraction_mode"] = "llm"
-            return parsed
-        except Exception:
-            pass
 
     return extract_with_local_rules(raw_text, used_ocr=used_ocr)

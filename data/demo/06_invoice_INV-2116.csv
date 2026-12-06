@@ -1,0 +1,11 @@
+Supplier,Northstar Medical Supplies Ltd.
+Invoice No,INV-2116
+Invoice Date,2026-11-26
+Bill To,Care Guide Clinic
+Currency,USD
+Description,Quantity,Unit Price,Amount
+Diagnostic Reagent Kit,2.0,145.0,290.0
+Sterile Examination Gloves,2.0,24.0,48.0
+Subtotal,338.0
+Tax,33.8
+Total,371.8

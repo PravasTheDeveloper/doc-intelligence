@@ -200,7 +200,13 @@ export function CrossVerificationPanel({
     listDocuments()
       .then((docs) => {
         if (!active) return;
-        setCandidates(docs.filter((d) => d.id !== documentId && d.status === "DONE"));
+        // A file that was split into invoices has no fields of its own; its invoices are listed.
+        const splitParents = new Set(docs.map((d) => d.parent_id).filter(Boolean));
+        setCandidates(
+          docs.filter(
+            (d) => d.id !== documentId && d.status === "DONE" && !splitParents.has(d.id)
+          )
+        );
       })
       .catch(() => {
         // The dropdown stays empty; automatic results still show.

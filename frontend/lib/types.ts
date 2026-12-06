@@ -22,6 +22,10 @@ export interface DocumentSummary {
   needs_review: boolean;
   created_at: string;
   invoice_number?: string | null;
+  /** Set on an invoice split out of a multi-invoice PDF: the source document. */
+  parent_id?: string | null;
+  /** 1-based pages of the source PDF this invoice covers, e.g. "3-5". */
+  page_range?: string | null;
 }
 
 export interface LineItem {
@@ -89,6 +93,8 @@ export interface DocumentDetail extends DocumentSummary {
   raw_text: string;
   processing_history: ProcessingHistoryEntry[];
   corrections: CorrectionRecord[];
+  /** Invoices found in this file when it held several. */
+  children: DocumentSummary[];
 }
 
 export type CrossCheckStatus = "match" | "mismatch" | "missing";
